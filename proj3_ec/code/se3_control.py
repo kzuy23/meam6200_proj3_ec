@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.spatial.transform import Rotation
-
+# "D:\Download-D\Meam6200-projects\proj1_1\proj1_1\meam620\proj1_1\code\se3_control.py"
 class SE3Control(object):
     """
 
@@ -36,6 +36,13 @@ class SE3Control(object):
         self.g = 9.81 # m/s^2
 
         # STUDENT CODE HERE
+        # position gains (outer loop)
+        self.Kp = np.diag([8.3, 8.3, 15])
+        self.Kd = np.diag([4.5, 4.5, 3])
+
+        # attitude gains (inner loop)
+        self.KR     = np.diag([1800, 1800, 20])
+        self.Komega = np.diag([100,  100,  15])
 
     def update(self, t, state, flat_output):
         """
@@ -71,7 +78,78 @@ class SE3Control(object):
         cmd_q = np.zeros((4,))
 
         # STUDENT CODE HERE
+        # unpack the current state
+        x   = state['x']
+        v   = state['v']
+        q   = state['q']
+        w   = state['w']
+        R   = Rotation.from_quat(q).as_matrix()   
 
+        # unpack the desired flat outputs
+        x_des   = flat_output['x']
+        v_des   = flat_output['x_dot']
+        a_des   = flat_output['x_ddot']
+        yaw_des = flat_output['yaw']
+
+        # compute the desired acceleration and F_des
+        e_x = x - x_des          # position error
+        e_v = v - v_des          # velocity error
+
+        r_ddot_des = a_des - self.Kd @ e_v - self.Kp @ e_x
+
+        F_des = self.mass * r_ddot_des + np.array([0, 0, self.mass * self.g])
+
+        # compute thrust
+        b3 = R @ np.array([0, 0, 1])          
+        cmd_thrust = float(np.dot(b3, F_des))
+
+        # compute the desired rotation matrix
+        b3_des = F_des / np.linalg.norm(F_des)
+
+        a_psi = np.array([np.cos(yaw_des), np.sin(yaw_des), 0.0])
+
+        b2_des_raw = np.cross(b3_des, a_psi)
+        b2_des = b2_des_raw / np.linalg.norm(b2_des_raw)
+
+        b1_des = np.cross(b2_des, b3_des)
+
+        R_des = np.column_stack([b1_des, b2_des, b3_des])  # (Eq. 38)
+
+        # compute orientation and angular velocity errors
+        error_mat = R_des.T @ R - R.T @ R_des
+        e_R = 0.5 * np.array([error_mat[2, 1],
+                            error_mat[0, 2],
+                            error_mat[1, 0]])
+
+        e_w = w  
+
+        # compute moment
+        cmd_moment = self.inertia @ (-self.KR @ e_R - self.Komega @ e_w)
+
+        # individual rotor forces and speeds
+        k = self.k_drag / self.k_thrust
+        L = self.arm_length
+        to_TM = np.array([[1,   1,   1,   1],
+                        [0,   L,   0,  -L],
+                        [-L,  0,   L,   0],
+                        [k,  -k,   k,  -k]])
+
+        wrench = np.array([cmd_thrust,
+                        cmd_moment[0],
+                        cmd_moment[1],
+                        cmd_moment[2]])
+
+        F_rotors = np.linalg.solve(to_TM, wrench)
+        F_rotors = np.clip(F_rotors, 0, None)         # rotor forces must be non-negative
+
+        cmd_motor_speeds = np.sqrt(F_rotors / self.k_thrust)
+        cmd_motor_speeds = np.clip(cmd_motor_speeds,
+                                self.rotor_speed_min,
+                                self.rotor_speed_max)
+
+        # desired quarternions
+        cmd_q = Rotation.from_matrix(R_des).as_quat()  # [i, j, k, w]
+        
         control_input = {'cmd_motor_speeds':cmd_motor_speeds,
                          'cmd_thrust':cmd_thrust,
                          'cmd_moment':cmd_moment,

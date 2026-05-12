@@ -1,238 +1,229 @@
 import numpy as np
 
-from .graph_search import graph_search
-from ..util.occupancy_map import OccupancyMap
+try:
+    from .occupancy_map import OccupancyMap
+    from .graph_search import graph_search
+except ImportError:
+    from occupancy_map import OccupancyMap
+    from graph_search import graph_search
+
 
 class WorldTraj(object):
-    """
 
-    """
-    def __init__(self, world, start, goal, local=False):
+    def __init__(self, world, start, goal):
         """
         This is the constructor for the trajectory object. A fresh trajectory
         object will be constructed before each mission. For a world trajectory,
-        the input arguments are start and end positions and a world object. You
-        are free to choose the path taken in any way you like.
-
-        You should initialize parameters and pre-compute values such as
-        polynomial coefficients here.
+        the input arguments are start and end positions and a world object.
 
         Parameters:
-            world,       World object representing the environment obstacles
-            start,       xyz position in meters, shape=(3,)
-            goal,        xyz position in meters, shape=(3,)
-
-        """
-
-        # You must choose resolution and margin parameters to use for path
-        # planning. In the previous project these were provided to you; now you
-        # must chose them for yourself. Your may try these default values, but
-        # you should experiment with them!
-        self.resolution = np.array([0.25, 0.25, 0.25])
-        self.margin = 0.5
-
-        # Don't change this part
-        self.local = local
-        self.local_occ_map = OccupancyMap(world, self.resolution, self.margin)
-        
-
-        # The local map range is 5 m, usually the local planning range could be 1.5 * map range
-        self.planning_horizon = 7.5 # m
-        self.stopping_distance = 0.5 # m
-        self.step_t = 0.02 # s
-        self.no_replan_thresh = 2.0 # m
-
-        
-        # switch between replanning mode or execute trajectory mode.
-        self.exec_traj = True
-        # The collision checking frequency is usually higher than replanning frequency.
-        # You may need to check it
-        self.replan_num = 0
-        self.t_check_traj = 0.1
-
-
-        # generate init path
-        self.global_goal  = goal
-        self.start = start
-        self.traj_start_time = 0.0
-
-        self.local_occ_map.update(self.start)
-        self.plan_traj(self.start, self.crop_local_goal(start))
-
-
-
-
-    def check_traj_collsion(self, cur_t):
-        """
-        Given current time, return the collision time
-
-        Input:
-
-          cur_t, absolute time or relative time, s 
-        """
-        check_t = cur_t
-      
-        while check_t < self.traj_start_time + self.traj_duration:
-
-            check_t  += self.step_t
-            check_pt  = self.get_traj_pos(check_t)
-
-            if self.local_occ_map.is_occupied_metric(check_pt):
-                return check_t
-
-        check_t = -1
-        return check_t
-    
-
-    def get_traj_pos(self, t):
-        """
-        Given the present time, return the desired position.
-
-        Inputs
-            t,   absolute time or relative time, s 
-        Outputs
-
-            x,   position, m
-        """
-
-        #TODO: Your code here. 
-
-
-        x        = np.zeros((3,))
-
-        return x
-
-
-      
-    def replan(self, cur_state, t):
-        """
-        Example framework for local planner. It can switch between replanning mode 
-        or execute trajectory mode. You can use or improve it.
-        
-        Inputs
-            cur_state,      a dict describing the state history with keys
-                            x, position, m, shape=(N,3)
-                            v, linear velocity, m/s, shape=(N,3)
-                            q, quaternion [i,j,k,w], shape=(N,4)
-                            w, angular velocity, rad/s, shape=(N,3)
-            t,              absolute time, s 
-        """
-        cur_state = cur_state['x']
-        # update map with new center point
-        self.local_occ_map.update(cur_state)
-
-        
-        self.replan_num += 1
-        # Check if replanning because of potential collision
-
-        # TODO: you can set absolute time(t) or relative time as input, default it's absolute time
-        check_t = self.check_traj_collsion(t)
-        if self.replan_num < 20:
-            if check_t < 0 or check_t > t + 0.5 * self.traj_duration:
-                print("No need for replanning, the check_t is : ", check_t)
-                return
-        self.replan_num = 0
-
-        
-        if self.exec_traj: # exec mode
-
-            # 1. reaching end, no plan threshld
-            if np.linalg.norm(cur_state - self.global_goal) < self.stopping_distance: 
-                print("Reaching end ...")
-                return
-    
-            # 2. check no planning thresh
-            if np.linalg.norm(self.start - cur_state) < self.no_replan_thresh:
-                return
-
-            self.exec_traj = False # transfer to replanning mode
-
-        else: # replanning mode
-        
-            if t < self.traj_start_time + self.traj_duration: # redo planning
-                cur_state = self.get_traj_pos(t)
-
-            self.start = cur_state
-            self.traj_start_time = t
-            if self.plan_traj(self.start, self.crop_local_goal(cur_state)):
-
-                self.exec_traj = True
-            
-        return
-
-
-
-
-    def crop_local_goal(self, start):
-        """
-        Given local start, get a straight line position as the cropped local goal 
-        and end up with the global goal
-        
-        Inputs
-            start, xyz position in meters, shape=(3,)        
-        
-        Outputs
-            goal,  xyz position in meters, shape=(3,)  
-        """
-
-        # You can also improve this function with local goal selection strategies
-
-        dist = np.linalg.norm(self.global_goal - start)
-        if dist <= self.planning_horizon:
-            print("reaching global goal!")
-            goal = self.global_goal
-        else:
-            goal = start + (self.planning_horizon / dist)  * (self.global_goal - start)
-        
-
-        return goal
-
-        
-
-    def plan_traj(self, start, goal):
-        """
-        Given local start and goal, update the trajectory
-
-        Inputs
+            world, World object representing the environment obstacles
             start, xyz position in meters, shape=(3,)
             goal,  xyz position in meters, shape=(3,)
-        
         """
-        # TODO Your code here
 
-        # You must store the dense path returned from your Dijkstra or AStar
-        # graph search algorithm as an object member. You will need it for
-        # debugging, it will be used when plotting results.
-        self.path = None
+        # planning parameters
+        self.resolution = np.array([0.2, 0.2, 0.2])
+        self.margin     = 0.4
+        self.T_min      = 0.4
 
+        self.world = world
 
-        # You must generate a sparse set of waypoints to fly between. Your
-        # original Dijkstra or AStar path probably has too many points that are
-        # too close together. Store these waypoints as a class member; you will
-        # need it for debugging and it will be used when plotting results.
-        self.points = np.zeros((1,3))
+        start = np.asarray(start, dtype=float).ravel()
+        goal  = np.asarray(goal,  dtype=float).ravel()
 
-        # Finally, you must compute a trajectory through the waypoints similar
-        # to your task in the first project. One possibility is to use the
-        # WaypointTraj object you already wrote in the first project. However,
-        # you probably need to improve it using techniques we have learned this
-        # semester.
+        # graph search
+        self.path, _ = graph_search(
+            world, self.resolution, self.margin, start, goal, astar=True
+        )
 
-        # You may need to update some trajectory information for replanning updates
-        self.traj_duration = 0.0
+        # build occupancy map
+        self.occ_map = OccupancyMap(world, self.resolution, self.margin)
 
+        # sparse waypoints
+        self.points = self._make_sparse_waypoints(self.path)
 
+        # build trajectory timing and coefficients
+        self._build_trajectory(self.points)
 
-        return True # replanning success
+    # collision free check
+    def _line_is_free(self, p0, p1):
+        dist = np.linalg.norm(p1 - p0)
+        step = np.min(self.resolution)
+
+        if dist < step:
+            return True
+
+        n_check = int(np.ceil(dist / step)) - 1
+
+        for k in range(n_check):
+            p = p0 + (p1 - p0) / n_check * (k + 1)
+            if self.occ_map.is_occupied_metric(p):
+                return False
+
+        return True
+
+    def _make_sparse_waypoints(self, path):
+        """
+        Build sparse waypoints from the dense graph-search path.
+        Consecutive points are skipped whenever the straight-line shortcut
+        remains collision-free.
+        """
+        sparse_pts = [path[0]]
+
+        anchor = path[0]
+        idx = 1
+
+        while idx < len(path):
+            if self._line_is_free(anchor, path[idx]):
+                idx += 1
+            else:
+                sparse_pts.append(path[idx - 1])
+                anchor = path[idx - 1]
+
+        sparse_pts.append(path[-1])
+        return np.array(sparse_pts)
+
+    # polynomial row
+    def _poly_row(self, tau, deriv):
+        """
+        Return one row for evaluating a quintic polynomial or one of its
+        derivatives at local time tau.
+        """
+        row = np.zeros(6, dtype=float)
+
+        for power in range(deriv, 6):
+            scale = 1.0
+
+            for order in range(deriv):
+                scale *= power - order
+
+            row[power] = scale * tau ** (power - deriv)
+
+        return row
+
+    # solve coefficients for one axis
+    def _solve_axis_coeffs(self, durations, coords):
+        """
+        Solve one global linear system for quintic coefficients along one axis.
+        """
+        durations = np.asarray(durations, dtype=float)
+        coords    = np.asarray(coords, dtype=float)
+
+        n_seg = coords.shape[0] - 1
+        A = np.zeros((6 * n_seg, 6 * n_seg), dtype=float)
+        b = np.zeros(6 * n_seg, dtype=float)
+
+        row_id = 0
+
+        # position constraints
+        for seg_id in range(n_seg):
+            start_col = 6 * seg_id
+            end_col   = 6 * (seg_id + 1)
+
+            A[row_id, start_col:end_col] = self._poly_row(0.0, 0)
+            b[row_id] = coords[seg_id]
+            row_id += 1
+
+            T = durations[seg_id]
+
+            A[row_id, start_col:end_col] = self._poly_row(T, 0)
+            b[row_id] = coords[seg_id + 1]
+            row_id += 1
+
+        # velocity and acceleration continuity
+        for seg_id in range(n_seg - 1):
+            for deriv in (1, 2):
+                left_col  = 6 * seg_id
+                mid_col   = 6 * (seg_id + 1)
+                right_col = 6 * (seg_id + 2)
+
+                A[row_id, left_col:mid_col] = self._poly_row(durations[seg_id], deriv)
+                A[row_id, mid_col:right_col] = -self._poly_row(0.0, deriv)
+                b[row_id] = 0.0
+                row_id += 1
+
+        # start velocity and acceleration
+        for deriv in (1, 2):
+            A[row_id, 0:6] = self._poly_row(0.0, deriv)
+            b[row_id] = 0.0
+            row_id += 1
+
+        # end velocity and acceleration
+        for deriv in (1, 2):
+            A[row_id, 6 * (n_seg - 1):6 * n_seg] = self._poly_row(durations[-1], deriv)
+            b[row_id] = 0.0
+            row_id += 1
+
+        # jerk constraints at interior segment boundaries
+        for seg_id in range(n_seg - 1):
+            left_col  = 6 * seg_id
+            mid_col   = 6 * (seg_id + 1)
+            right_col = 6 * (seg_id + 2)
+
+            A[row_id, left_col:mid_col] = self._poly_row(durations[seg_id], 3)
+            b[row_id] = 0.0
+            row_id += 1
+
+            A[row_id, mid_col:right_col] = -self._poly_row(0.0, 3)
+            b[row_id] = 0.0
+            row_id += 1
+
+        assert row_id == 6 * n_seg
+
+        coeff_vec = np.linalg.solve(A, b)
+        return coeff_vec.reshape(n_seg, 6)
+
+    # build full spline
+    def _build_trajectory(self, points):
+        """
+        Build segment times and solve quintic polynomial coefficients.
+        """
+        pts = np.asarray(points, dtype=float)
+
+        segment_times = []
+
+        for k in range(len(pts) - 1):
+            dist = np.linalg.norm(pts[k + 1] - pts[k])
+
+            if dist >= 3.0:
+                speed = 4.6
+            elif dist >= 2.0:
+                speed = 3.5
+            else:
+                speed = 2.5
+
+            segment_times.append(np.maximum(dist / speed, self.T_min))
+
+        self.T_seg = np.asarray(segment_times, dtype=float)
+        self.n_seg = len(pts) - 1
+
+        self.t_each = np.zeros(self.n_seg, dtype=float)
+
+        for k in range(self.n_seg):
+            if k == 0:
+                self.t_each[k] = self.T_seg[k]
+            else:
+                self.t_each[k] = self.t_each[k - 1] + self.T_seg[k]
+
+        self.t_final = float(self.t_each[-1])
+
+        self.coeffs = np.zeros((self.n_seg, 3, 6), dtype=float)
+
+        for ax in range(3):
+            self.coeffs[:, ax, :] = self._solve_axis_coeffs(
+                self.T_seg, pts[:, ax]
+            )
 
     def update(self, t):
         """
         Given the present time, return the desired flat output and derivatives.
 
-        Inputs
-            t, absolute time, s 
-        Outputs
-            flat_output, a dict describing the present desired flat outputs with keys
+        Inputs:
+            t, time, s
+
+        Outputs:
+            flat_output, dict with keys:
                 x,        position, m
                 x_dot,    velocity, m/s
                 x_ddot,   acceleration, m/s**2
@@ -241,16 +232,59 @@ class WorldTraj(object):
                 yaw,      yaw angle, rad
                 yaw_dot,  yaw rate, rad/s
         """
-        x        = np.zeros((3,))
-        x_dot    = np.zeros((3,))
-        x_ddot   = np.zeros((3,))
-        x_dddot  = np.zeros((3,))
-        x_ddddot = np.zeros((3,))
-        yaw = 0
-        yaw_dot = 0
 
-        # TODO Your code here - copy your implementation in proj1.3
+        x        = np.zeros(3)
+        x_dot    = np.zeros(3)
+        x_ddot   = np.zeros(3)
+        x_dddot  = np.zeros(3)
+        x_ddddot = np.zeros(3)
 
-        flat_output = { 'x':x, 'x_dot':x_dot, 'x_ddot':x_ddot, 'x_dddot':x_dddot, 'x_ddddot':x_ddddot,
-                        'yaw':yaw, 'yaw_dot':yaw_dot}
+        # hold final position after trajectory finishes
+        if t >= self.t_final:
+            flat_output = {
+                'x':        self.points[-1],
+                'x_dot':    x_dot,
+                'x_ddot':   x_ddot,
+                'x_dddot':  x_dddot,
+                'x_ddddot': x_ddddot,
+                'yaw':      0.0,
+                'yaw_dot':  0.0,
+            }
+            return flat_output
+
+        # find active segment
+        seg_id = 0
+        tau = t
+
+        for k in range(self.n_seg):
+            if t <= self.t_each[k]:
+                seg_id = k
+
+                if k == 0:
+                    tau = t
+                else:
+                    tau = t - self.t_each[k - 1]
+
+                break
+
+        # evaluate polynomial for each axis
+        for ax in range(3):
+            c = self.coeffs[seg_id, ax, :]
+
+            x[ax]        = self._poly_row(tau, 0) @ c
+            x_dot[ax]    = self._poly_row(tau, 1) @ c
+            x_ddot[ax]   = self._poly_row(tau, 2) @ c
+            x_dddot[ax]  = self._poly_row(tau, 3) @ c
+            x_ddddot[ax] = self._poly_row(tau, 4) @ c
+
+        flat_output = {
+            'x':        x,
+            'x_dot':    x_dot,
+            'x_ddot':   x_ddot,
+            'x_dddot':  x_dddot,
+            'x_ddddot': x_ddddot,
+            'yaw':      0.0,
+            'yaw_dot':  0.0,
+        }
+
         return flat_output
